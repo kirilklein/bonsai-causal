@@ -20,7 +20,10 @@ from corebehrt.functional.visualize.calibrate import (
 from corebehrt.functional.visualize.estimate import create_ipw_plot
 from corebehrt.modules.setup.causal.artifacts import CalibrationArtifacts
 from corebehrt.modules.setup.causal.path_manager import CalibrationPathManager
-from corebehrt.functional.utils.azure_save import save_figure_with_azure_copy
+from corebehrt.functional.utils.azure_save import (
+    PUBLICATION_DPI,
+    save_figure_with_azure_copy,
+)
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from typing import List, Tuple
@@ -73,8 +76,13 @@ class PlottingManager:
             "Propensity Score Calibration",
             ax=ax,
         )
+        # Manuscript figure: EPS for the journal, high-resolution PNG for everything else.
+        # Lines and markers only, so dropping alpha in PostScript changes nothing.
         save_figure_with_azure_copy(
-            fig, cal_fig_dir / f"{PS_COL}.png", bbox_inches="tight"
+            fig, cal_fig_dir / f"{PS_COL}.eps", close=False, bbox_inches="tight"
+        )
+        save_figure_with_azure_copy(
+            fig, cal_fig_dir / f"{PS_COL}.png", dpi=PUBLICATION_DPI, bbox_inches="tight"
         )
         plt.close(fig)
 
@@ -130,8 +138,13 @@ class PlottingManager:
             "Propensity Score",
             ax,
         )
+        # Manuscript figure. No EPS here: the two histograms overlap at alpha=0.7 and
+        # PostScript has no alpha channel, so the top series would occlude the bottom one.
         save_figure_with_azure_copy(
-            fig, hist_fig_dir / f"{PS_COL}_by_exposure_hist.png", bbox_inches="tight"
+            fig,
+            hist_fig_dir / f"{PS_COL}_by_exposure_hist.png",
+            dpi=PUBLICATION_DPI,
+            bbox_inches="tight",
         )
 
         # Pre-calculate diff columns

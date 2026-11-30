@@ -8,6 +8,13 @@ from corebehrt.azure.util import is_azure_available
 
 logger = logging.getLogger(__name__)
 
+# Manuscript figures must be at least 2000 px wide (IJE: 400 mm at 133 dpi). A 6-inch
+# figure gives 3000 px here, ~2600 after bbox_inches="tight" trims the margins, so there
+# is room to spare. Journals also reject Type 3 fonts, so embed TrueType outlines.
+PUBLICATION_DPI = 500
+plt.rcParams["ps.fonttype"] = 42
+plt.rcParams["pdf.fonttype"] = 42
+
 
 def is_running_in_azure_ml() -> bool:
     """Check if actually running in Azure ML environment"""
