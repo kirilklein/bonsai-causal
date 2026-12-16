@@ -27,6 +27,11 @@ from corebehrt.modules.model.causal.initialize import initialize_sigmoid_bias
 from corebehrt.modules.plot.patient_encodings import EncodingAnalyzer
 
 
+def _unique_preserve_order(pids: list) -> list:
+    """Drop duplicate PIDs while keeping first-occurrence order."""
+    return list(dict.fromkeys(pids))
+
+
 def cv_loop(
     cfg,
     logger: logging.Logger,
@@ -39,9 +44,36 @@ def cv_loop(
     # find fold_1, fold_2, ... folders in predefined_splits_dir
     for fold, fold_dict in enumerate(folds):
         fold += 1  # 1-indexed
-        train_pids = fold_dict[TRAIN_KEY]
-        val_pids = fold_dict[VAL_KEY]
+        train_pids_raw = fold_dict[TRAIN_KEY]
+        val_pids_raw = fold_dict[VAL_KEY]
         logger.info(f"Training fold {fold}/{len(folds)}")
+
+        # Historical bootstrap behavior: fold lists may contain duplicates from
+        # sampling with replacement, but the dataset layer only keeps unique
+        # PIDs (filter_by_pids uses a set). Make that collapse explicit here so
+        # training never sees multiplicity.
+        train_pids = _unique_preserve_order(train_pids_raw)
+        val_pids = _unique_preserve_order(val_pids_raw)
+        n_train_dup = len(train_pids_raw) - len(train_pids)
+        n_val_dup = len(val_pids_raw) - len(val_pids)
+        if n_train_dup or n_val_dup:
+            logger.info(
+                "Fold %d: removing bootstrap duplicate PIDs — "
+                "train %d→%d (dropped %d), val %d→%d (dropped %d)",
+                fold,
+                len(train_pids_raw),
+                len(train_pids),
+                n_train_dup,
+                len(val_pids_raw),
+                len(val_pids),
+                n_val_dup,
+            )
+            print(
+                f"[cv_loop] fold {fold}: bootstrap dedupe "
+                f"train {len(train_pids_raw)}→{len(train_pids)} "
+                f"val {len(val_pids_raw)}→{len(val_pids)}",
+                flush=True,
+            )
 
         train_data = data.filter_by_pids(train_pids)
         val_data = data.filter_by_pids(val_pids)

@@ -18,12 +18,12 @@ Outputs:
 """
 
 import logging
-import os
 from os.path import join
 
 import pandas as pd
 
 from corebehrt.constants.causal.data import EXPOSURE_COL, PS_COL
+from corebehrt.constants.causal.stats import BINARY, NUMERIC, RAW
 from corebehrt.constants.data import PID_COL
 from corebehrt.constants.causal.paths import (
     EFFECTIVE_SAMPLE_SIZE_FILE,
@@ -232,13 +232,54 @@ def _save_ps_cutoff_group_stats(
     subgroup_cfg = cfg.copy()
     subgroup_cfg["common_support_threshold"] = None
 
-    for name, group in (("ps_cutoff_included", included), ("ps_cutoff_excluded", excluded)):
-        group_dir = join(save_path, name)
-        os.makedirs(group_dir, exist_ok=True)
+    for name, group in (
+        ("ps_cutoff_included", included),
+        ("ps_cutoff_excluded", excluded),
+    ):
         if group.empty:
             logger.warning("No patients in %s; skipping stats", name)
             continue
-        process_cohort(group, subgroup_cfg, logger, group_dir, name)
+        stats, _, _, _ = process_cohort(
+            group,
+            subgroup_cfg,
+            logger,
+            save_path,
+            name,
+            save_stats_files=False,
+        )
+        _write_table_stats(stats, save_path, name)
+        logger.info(
+            "Wrote table files %s_stats_binary.txt and %s_stats_numeric.txt",
+            name,
+            name,
+        )
+
+
+def _write_table_stats(stats: dict, save_path: str, name: str) -> None:
+    """Write the same columns make_table.ipynb reads from *_stats_binary/numeric.txt."""
+    binary = stats[RAW][BINARY].rename(
+        columns={"count": "count_raw", "percentage": "percentage_raw"}
+    )
+    binary_cols = [
+        col
+        for col in ("criterion", "group", "count_raw", "percentage_raw")
+        if col in binary.columns
+    ]
+    binary[binary_cols].to_csv(
+        join(save_path, f"{name}_stats_binary.txt"), index=False
+    )
+
+    numeric = stats[RAW][NUMERIC].rename(
+        columns={"mean": "mean_raw", "std": "std_raw"}
+    )
+    numeric_cols = [
+        col
+        for col in ("criterion", "group", "mean_raw", "std_raw")
+        if col in numeric.columns
+    ]
+    numeric[numeric_cols].to_csv(
+        join(save_path, f"{name}_stats_numeric.txt"), index=False
+    )
 
 
 def main(config_path: str):
@@ -295,6 +336,8 @@ def main(config_path: str):
     stats, weighted_stats, criteria_processed, filtered = process_cohort(
         criteria, cfg, logger, save_path
     )
+    _write_table_stats(stats, save_path, "all")
+    logger.info("Wrote table files all_stats_binary.txt and all_stats_numeric.txt")
 
     if filtered:
         if PS_COL in criteria_processed.columns:

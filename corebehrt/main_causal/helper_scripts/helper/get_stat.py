@@ -1,5 +1,5 @@
 import logging
-from os.path import join
+from os.path import isdir, isfile, join
 from typing import Dict
 
 import numpy as np
@@ -43,6 +43,28 @@ from corebehrt.functional.utils.log import log_table
 from corebehrt.functional.utils.azure_save import save_figure_with_azure_copy
 
 logger = logging.getLogger("get_stat")
+
+
+def _resolve_pids_file(cohort_path: str) -> str:
+    """
+    Accept either a directory containing ``pids.pt`` or a direct path to a
+    ``*.pt`` file (for example ``non_diab_pids.pt`` on Azure).
+    """
+    if isfile(cohort_path) and cohort_path.endswith(".pt"):
+        return cohort_path
+    if isdir(cohort_path):
+        pids_file = join(cohort_path, PID_FILE)
+        if isfile(pids_file):
+            return pids_file
+        raise FileNotFoundError(
+            f"No {PID_FILE} in cohort directory {cohort_path}. "
+            "Point paths.cohort at the directory that contains pids.pt, "
+            "or at the .pt file itself (e.g. non_diab_pids.pt)."
+        )
+    raise FileNotFoundError(
+        f"paths.cohort not found: {cohort_path}. "
+        "Expected a directory with pids.pt or a path to a .pt file."
+    )
 
 
 def check_ps_columns(criteria: pd.DataFrame):
@@ -239,7 +261,9 @@ def load_data(
 
     if cohort_path:
         logger.info("Cohort path provided - filtering criteria")
-        pids = torch.load(join(cohort_path, PID_FILE))
+        pids_file = _resolve_pids_file(cohort_path)
+        logger.info(f"Loading patient IDs from {pids_file}")
+        pids = torch.load(pids_file)
         logger.info(f"Loaded {len(pids)} patient IDs")
         criteria = criteria[criteria[PID_COL].isin(pids)]
         logger.info(f"Filtered criteria to {len(criteria)} patients")

@@ -1,7 +1,16 @@
 """
 Subpopulation Finetune-Calibrate-Estimate pipeline.
-Continues fine-tuning on a subpopulation using checkpoints from a main run,
-then calibrates and estimates causal effects.
+
+Flow:
+  1. finetune_subpop       – bootstrap training folds (with replacement)
+  2. rerun_val_inference   – clean validation folds (no PID duplicates) + inference
+  3. calibrate_exp_y
+  4. estimate
+  5. get_stats (optional secondary cohort)
+
+This keeps bootstrap for training while ensuring ATT estimates use unique
+validation PIDs (required when the same patient would otherwise appear in
+multiple bootstrap validation folds).
 """
 
 from typing import Any, Dict
@@ -10,7 +19,10 @@ from corebehrt.azure.pipelines.base import PipelineArg, PipelineMeta
 
 SUBPOP_FINETUNE_CALIBRATE_ESTIMATE = PipelineMeta(
     name="SUBPOP_FINETUNE_CALIBRATE_ESTIMATE",
-    help="Continue fine-tuning on a subpopulation from a main run, then calibrate and estimate.",
+    help=(
+        "Continue fine-tuning on a subpopulation (bootstrap train), "
+        "rerun clean validation inference, then calibrate and estimate."
+    ),
     inputs=[
         PipelineArg(
             name="prepared_data",
@@ -52,6 +64,7 @@ def create(component: callable):
         counterfactual_outcomes: Input = None,
         secondary_cohort_config: Input = None,
     ) -> dict:
+        # Phase 1: bootstrap training on subpopulation
         finetune_subpop = component(
             "finetune_subpop",
         )(
@@ -60,10 +73,20 @@ def create(component: callable):
             subpopulation_pids=subpopulation_pids,
         )
 
+        # Phase 2: regenerate folds without replacement and re-run validation
+        # inference so calibrate/estimate see unique PIDs only
+        rerun_inference = component(
+            "rerun_val_inference",
+        )(
+            prepared_data=prepared_data,
+            finetune_model=finetune_subpop.outputs.model,
+            subpopulation_pids=subpopulation_pids,
+        )
+
         calibrate_exp_y = component(
             "calibrate_exp_y",
         )(
-            finetune_model=finetune_subpop.outputs.model,
+            finetune_model=rerun_inference.outputs.model,
         )
 
         estimate_kwargs = {

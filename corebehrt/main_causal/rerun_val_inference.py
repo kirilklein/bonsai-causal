@@ -528,12 +528,27 @@ def _run_rerun_val_inference(
     }
 
     logger.info("=" * 80)
+    logger.info("PHASE 2/2: rerun_val_inference (CLEAN VALIDATION + INFERENCE)")
+    logger.info(
+        "  Rebuilds folds with bootstrap=False (no PID replacement/duplicates) "
+        "and re-runs validation inference on those clean folds."
+    )
+    logger.info(
+        "  Checkpoints from finetune are reused; only folds + val predictions "
+        "are regenerated. Calibrate/estimate should consume THIS output."
+    )
     logger.info("Processing finetune model: %s", finetune_model)
     logger.info("Rerun output directory: %s", output_dir)
     logger.info("Output directory exists: %s", output_dir.exists())
     if output_dir.exists():
         logger.info("Output directory contents: %s", os.listdir(output_dir))
     logger.info("include_test_in_val=%s", include_test_in_val)
+    logger.info("prepared_data=%s", prepared_data)
+    logger.info(
+        "subpopulation_pids=%s",
+        subpopulation_pids if subpopulation_pids else "(none – full prepared cohort)",
+    )
+    logger.info("=" * 80)
 
     cfg = _load_finetune_cfg(finetune_model)
     cfg.paths.model = str(output_dir)

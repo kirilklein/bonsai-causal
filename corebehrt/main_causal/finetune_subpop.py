@@ -39,17 +39,34 @@ def main_finetune_subpop(config_path):
 
     logger = logging.getLogger("finetune_subpop")
 
+    logger.info("=" * 80)
+    logger.info("PHASE 1/2: finetune_subpop (BOOTSTRAP TRAINING)")
+    logger.info("  Fold lists: bootstrap=True (sample with replacement).")
+    logger.info(
+        "  Training datasets: DUPLICATES REMOVED (unique PIDs only) — "
+        "same historical collapse as filter_by_pids(set)."
+    )
+    logger.info(
+        "  Downstream rerun_val_inference rebuilds clean validation folds "
+        "(bootstrap=False, full unique coverage) for calibrate/estimate."
+    )
+    logger.info("  prepared_data=%s", cfg.paths.prepared_data)
+    logger.info("  restart_model=%s", cfg.paths.get("restart_model"))
+    logger.info("  subpopulation_pids=%s", cfg.paths.subpopulation_pids)
+    logger.info("  model output=%s", cfg.paths.model)
+    logger.info("=" * 80)
+
     # Load data and filter to subpopulation
     loaded_data = torch.load(join(cfg.paths.prepared_data, PREPARED_ALL_PATIENTS))
     vocab = load_vocabulary(cfg.paths.prepared_data)
     data = CausalPatientDataset(loaded_data, vocab)
 
     subpop_pids = torch.load(cfg.paths.subpopulation_pids)
-    logger.info(f"Loaded {len(subpop_pids)} subpopulation PIDs")
+    logger.info("Loaded %d subpopulation PIDs", len(subpop_pids))
 
     data = data.filter_by_pids(subpop_pids)
     train_val_pids = data.get_pids()
-    logger.info(f"Filtered to {len(train_val_pids)} patients in prepared data")
+    logger.info("Filtered to %d patients in prepared data", len(train_val_pids))
 
     exposures = data.get_exposures()
     n_positive = sum(1 for e in exposures if e == 1)
@@ -68,11 +85,30 @@ def main_finetune_subpop(config_path):
     seed = data_cfg.get("seed", 42)
     bootstrap = cfg.get("bootstrap", True)
 
+    logger.info(
+        "Creating folds: n_folds=%d, seed=%d, bootstrap=%s",
+        n_folds,
+        seed,
+        bootstrap,
+    )
     folds = create_folds(train_val_pids, n_folds, seed, bootstrap=bootstrap)
     validate_folds(folds, set(train_val_pids), logger, bootstrap=bootstrap)
     check_for_overlap(folds, [], logger)
     torch.save(folds, join(cfg.paths.model, FOLDS_FILE))
-    logger.info(f"Created {n_folds} folds (bootstrap={bootstrap}, seed={seed})")
+    logger.info(
+        "Created %d folds (bootstrap=%s, seed=%d) and saved to %s",
+        n_folds,
+        bootstrap,
+        seed,
+        join(cfg.paths.model, FOLDS_FILE),
+    )
+    if bootstrap:
+        logger.info(
+            "NOTE: fold PID lists keep replacement duplicates for auditing, "
+            "but cv_loop will drop them before training "
+            "(train/val = unique PIDs from each bootstrap sample). "
+            "Phase 2 (rerun_val_inference) rebuilds clean folds for estimate."
+        )
 
     # Run CV loop (loads per-fold checkpoints via restart_model)
     test_data = CausalPatientDataset([], vocab)
@@ -90,7 +126,15 @@ def main_finetune_subpop(config_path):
         len(folds), cfg.paths.model, mode="val", outcome_names=outcome_names
     )
 
-    logger.info("Done")
+    logger.info("=" * 80)
+    logger.info(
+        "PHASE 1/2 complete: bootstrap finetune finished. model=%s",
+        cfg.paths.model,
+    )
+    logger.info(
+        "Next pipeline step should be rerun_val_inference (clean val folds + inference)."
+    )
+    logger.info("=" * 80)
 
 
 if __name__ == "__main__":
