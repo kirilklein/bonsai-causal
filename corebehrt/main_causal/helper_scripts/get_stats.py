@@ -18,6 +18,7 @@ Outputs:
 """
 
 import logging
+from os import makedirs
 from os.path import join
 
 import pandas as pd
@@ -204,7 +205,19 @@ def _save_ps_cutoff_group_stats(
     logger: logging.Logger,
     save_path: str,
 ) -> None:
-    """Stats for patients kept by a fixed PS window and patients removed by it."""
+    """
+    Stats for patients kept by a fixed PS window and patients removed by it.
+
+    Writes the same outputs as the primary cohort into subfolders::
+
+        <stats>/ps_cutoff_included/
+            stats_binary.csv, stats_numeric.csv,
+            stats_raw_binary.csv, stats_raw_numeric.csv,
+            effective_sample_size.csv (if weights),
+            ps_cutoff_included_stats_binary.txt / _numeric.txt
+        <stats>/ps_cutoff_excluded/
+            ...same...
+    """
     if PS_COL not in criteria.columns:
         raise ValueError(
             "compare_ps_cutoff requires a propensity score column. "
@@ -239,18 +252,23 @@ def _save_ps_cutoff_group_stats(
         if group.empty:
             logger.warning("No patients in %s; skipping stats", name)
             continue
+        group_dir = join(save_path, name)
+        makedirs(group_dir, exist_ok=True)
+        # Full CSV suite (same as primary cohort) into the subfolder
         stats, _, _, _ = process_cohort(
             group,
             subgroup_cfg,
             logger,
-            save_path,
+            group_dir,
             name,
-            save_stats_files=False,
+            save_stats_files=True,
         )
-        _write_table_stats(stats, save_path, name)
+        # Table-1 style txt files (same schema as all_stats_*.txt)
+        _write_table_stats(stats, group_dir, name)
         logger.info(
-            "Wrote table files %s_stats_binary.txt and %s_stats_numeric.txt",
+            "Wrote %s stats to %s (csv + %s_stats_binary/numeric.txt)",
             name,
+            group_dir,
             name,
         )
 

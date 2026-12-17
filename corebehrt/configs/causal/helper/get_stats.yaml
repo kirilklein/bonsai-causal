@@ -20,6 +20,8 @@ common_support_threshold: 0.001 # only used if weights is not null
 plot_ps: true
 
 # Optional comparison of patients inside vs outside a fixed PS window.
+# When true, writes subfolders ps_cutoff_included/ and ps_cutoff_excluded/
+# with the same stats_*.csv (+ ESS) files as the primary cohort.
 # Does not replace the primary stats above.
 compare_ps_cutoff: false
 ps_cutoff: null # example: [0.0007, 0.6765]
